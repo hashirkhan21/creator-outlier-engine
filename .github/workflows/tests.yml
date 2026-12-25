@@ -3,9 +3,21 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
       - run: cd python && python -m unittest discover -s tests -v
+      - name: Sample run reproduces the committed samples
+        run: |
+          cd python
+          python pipeline.py scan --offline ../samples/apify --today 2026-12-25 --out ../samples
+          python pipeline.py script --ideas ../samples/ideas.json --approve ../samples/approved.txt \
+            --research ../samples/pubmed/research.json --mock-ai ../samples/mock-ai --out ../samples
+          git diff --exit-code ../samples
+      - name: Make.com blueprints are valid JSON
+        run: for f in make/*.json; do python -m json.tool "$f" > /dev/null; done

@@ -1,5 +1,7 @@
 # Creator Outlier Engine: viral research to filmable scripts (Make.com + Airtable + Claude)
 
+[![tests](https://github.com/hashirkhan21/creator-outlier-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/hashirkhan21/creator-outlier-engine/actions/workflows/tests.yml)
+
 A demo of a content system for a health coach who posts short-form video every day:
 
 1. **Find outliers.** Every morning, pull recent Reels from a list of creators in the niche and score each one against *that creator's own normal*. A 50k-view video is a hit for someone who usually gets 10k and a flop for someone who gets 200k.
