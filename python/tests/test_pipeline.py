@@ -132,6 +132,12 @@ class ScraperQuirks(unittest.TestCase):
         v = outliers.video_from_apify({**self.ROW, "videoPlayCount": "12,500", "commentsCount": "1,020"})
         self.assertEqual((v.views, v.comments), (12500, 1020))
 
+    def test_short_and_decimal_counts(self):
+        v = outliers.video_from_apify({**self.ROW, "videoPlayCount": "1.2M", "likesCount": "12.5K",
+                                       "commentsCount": "340.0"})
+        self.assertEqual((v.views, v.likes, v.comments), (1_200_000, 12_500, 340))
+        self.assertIsNone(outliers.video_from_apify({**self.ROW, "videoPlayCount": "n/a"}))
+
     def test_epoch_milliseconds_and_bad_timestamps(self):
         ms = int(datetime(2026, 12, 1, 10, tzinfo=timezone.utc).timestamp() * 1000)
         self.assertEqual(outliers.parse_time(ms), datetime(2026, 12, 1, 10, tzinfo=timezone.utc))

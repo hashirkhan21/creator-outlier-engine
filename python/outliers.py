@@ -20,6 +20,7 @@ mapped to the same names before scoring.
 """
 from __future__ import annotations
 
+import math
 import statistics
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -89,14 +90,25 @@ def parse_time(value) -> datetime | None:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+_SUFFIX = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000}
+
+
 def _count(value) -> int:
-    """A like or comment count. Hidden counts come back as -1 and some exports send
-    "1,234" as text; both become a usable number (0 when unknown)."""
+    """A view, like or comment count. Hidden counts come back as -1, and some exports send
+    text: "1,234", "1234.0" or "1.2M". All become a usable number (0 when unknown)."""
+    if value in (None, "") or isinstance(value, bool):
+        return 0
+    text = str(value).strip().replace(",", "").lower()
+    scale = _SUFFIX.get(text[-1:], 1)
+    if scale > 1:
+        text = text[:-1].strip()
     try:
-        n = int(str(value).replace(",", "")) if value not in (None, "") else 0
+        n = float(text) * scale
     except ValueError:
         return 0
-    return max(n, 0)
+    if not math.isfinite(n):
+        return 0
+    return max(round(n), 0)
 
 
 def video_from_apify(row: dict, platform: str = "instagram") -> Video | None:
