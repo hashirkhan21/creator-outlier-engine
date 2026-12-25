@@ -21,6 +21,7 @@ mapped to the same names before scoring.
 from __future__ import annotations
 
 import math
+import re
 import statistics
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -82,7 +83,10 @@ def parse_time(value) -> datetime | None:
             return datetime.fromtimestamp(value, tz=timezone.utc)
         except (OverflowError, OSError, ValueError):
             return None
-    text = str(value).strip().replace("Z", "+00:00")
+    text = str(value).strip()
+    if re.fullmatch(r"\d{9,13}(?:\.\d+)?", text):
+        return parse_time(float(text))  # epoch seconds or ms sent as text, as CSV exports do
+    text = re.sub(r"\s*(?:UTC|GMT)$", "+00:00", text, flags=re.IGNORECASE).replace("Z", "+00:00")
     try:
         dt = datetime.fromisoformat(text)
     except ValueError:

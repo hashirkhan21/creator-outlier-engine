@@ -138,6 +138,11 @@ class ScraperQuirks(unittest.TestCase):
         self.assertEqual((v.views, v.likes, v.comments), (1_200_000, 12_500, 340))
         self.assertIsNone(outliers.video_from_apify({**self.ROW, "videoPlayCount": "n/a"}))
 
+    def test_timestamps_sent_as_text(self):
+        want = datetime(2024, 12, 1, 10, tzinfo=timezone.utc)
+        for value in ("1733047200", "1733047200000", "2024-12-01 10:00:00 UTC"):
+            self.assertEqual(outliers.parse_time(value), want, value)
+
     def test_epoch_milliseconds_and_bad_timestamps(self):
         ms = int(datetime(2026, 12, 1, 10, tzinfo=timezone.utc).timestamp() * 1000)
         self.assertEqual(outliers.parse_time(ms), datetime(2026, 12, 1, 10, tzinfo=timezone.utc))
