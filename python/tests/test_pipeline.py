@@ -181,5 +181,22 @@ class ReportTable(unittest.TestCase):
         self.assertNotIn("\n", link)
 
 
+class ScriptStepFailures(unittest.TestCase):
+    def test_one_failed_idea_goes_to_review_and_the_others_still_get_scripts(self):
+        samples = ROOT / "samples"
+        ideas = json.loads((samples / "ideas.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as d:
+            mock = Path(d)
+            (mock / "GCSX0.json").write_text((samples / "mock-ai" / "GCSX0.json").read_text(encoding="utf-8"),
+                                            encoding="utf-8")  # no saved reply for LLSX0
+            rows = pipeline.script_ideas(ideas, {"GCSX0", "LLSX0"}, "", research.load_saved(
+                samples / "pubmed" / "research.json"), mock)
+        by_code = {r["short_code"]: r for r in rows}
+        self.assertEqual(by_code["LLSX0"]["Stage"], "Needs review")
+        self.assertIn("script step failed: FileNotFoundError", by_code["LLSX0"]["Script check"])
+        self.assertIn(by_code["GCSX0"]["Stage"], ("Scripted", "Needs review"))
+        self.assertTrue(by_code["GCSX0"]["Script"])
+
+
 if __name__ == "__main__":
     unittest.main()

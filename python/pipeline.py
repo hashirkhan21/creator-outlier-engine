@@ -200,24 +200,34 @@ def script_ideas(ideas: list[dict], approved: set[str], voice: str, research_dat
             "score": idea["Outlier score"], "caption": idea["Caption"], "transcript": idea["Transcript"],
             "short_code": idea["short_code"],
         }
-        if research_data is not None:
-            studies = research_data.get(idea["short_code"], [])
-        else:
-            studies = research.search_pubmed(idea.get("research_query") or idea["Caption"][:120])
-        script = writer.write_mock(mock_dir, item) if mock_dir else writer.write_live(voice, item, studies)
+        try:
+            if research_data is not None:
+                studies = research_data.get(idea["short_code"], [])
+            else:
+                studies = research.search_pubmed(idea.get("research_query") or idea["Caption"][:120])
+            script = writer.write_mock(mock_dir, item) if mock_dir else writer.write_live(voice, item, studies)
+        except Exception as exc:  # noqa: BLE001 - one failed idea must not lose the others
+            # PubMed down, the model API failing or a missing mock reply: this idea goes to review
+            # with the reason, and the rest of the approved ideas still get their scripts.
+            reason = f"{type(exc).__name__}: {exc}"[:200]
+            print(f"  ! script step failed for {idea['short_code']}: {reason}", file=sys.stderr)
+            out.append({**idea, "Stage": "Needs review", "Script check": f"script step failed: {reason}"})
+            continue
         problems = writer.check_shape(script) + research.check_citations(script, studies)
-        vh = script["visual_hook"]
+        vh = script.get("visual_hook") if isinstance(script.get("visual_hook"), dict) else {}
         hooks = (script.get("verbal_hooks") or []) + ["", "", ""]
         out.append(
             {
                 **idea,
                 "Stage": "Needs review" if problems else "Scripted",
                 "Hook 1": hooks[0], "Hook 2": hooks[1], "Hook 3": hooks[2],
-                "Visual hook": f"{vh['opening_shot']} Props: {vh['props']}. Camera: {vh['camera_angle']}. Movement: {vh['movement']}.",
-                "Script": script["script"],
-                "Post caption": script["caption"],
-                "CTA": script["cta"],
-                "Sources": "; ".join(f"{c['claim']} ({research.pubmed_url(c['pmid'])})" for c in script.get("claims", [])),
+                "Visual hook": (f"{vh.get('opening_shot', '')} Props: {vh.get('props', '')}. "
+                                f"Camera: {vh.get('camera_angle', '')}. Movement: {vh.get('movement', '')}.") if vh else "",
+                "Script": script.get("script", ""),
+                "Post caption": script.get("caption", ""),
+                "CTA": script.get("cta", ""),
+                "Sources": "; ".join(f"{c.get('claim', '')} ({research.pubmed_url(c.get('pmid', ''))})"
+                                     for c in (script.get("claims") or []) if isinstance(c, dict)),
                 "Script check": "OK" if not problems else " | ".join(problems),
                 "_script": script,
                 "_studies": studies,
