@@ -20,6 +20,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -151,7 +152,7 @@ def report_md(results, ideas, now: datetime, threshold: float, unusable: int) ->
     for r in ideas:
         lines.append(
             f"| {r['Outlier score']}x | @{r['Creator']} | {r['Views']:,} | {r['Creator normal (median)']:,} "
-            f"| {r['Engagement rate']} | [{r['Caption'][:50]}]({r['Video URL']}) |"
+            f"| {r['Engagement rate']} | {_md_link(r['Caption'][:50], r['Video URL'])} |"
         )
     lines += ["", "## By creator", ""]
     for res in results:
@@ -165,6 +166,14 @@ def report_md(results, ideas, now: datetime, threshold: float, unusable: int) ->
                 + (f", {res.too_new} too new to score yet" if res.too_new else "")
             )
     return "\n".join(lines) + "\n"
+
+
+def _md_link(text: str, url: str) -> str:
+    """A link that stays in one table cell. Captions often have line breaks, "|" and brackets,
+    which would end the row, add a column or end the link text early."""
+    label = re.sub(r"([\\|\[\]])", r"\\\1", " ".join(text.split())) or "video"
+    href = url.replace(" ", "%20").replace("(", "%28").replace(")", "%29")
+    return f"[{label}]({href})"
 
 
 def write_board_csv(rows: list[dict], path: Path) -> None:

@@ -168,5 +168,12 @@ class CreatorsAndApify(unittest.TestCase):
         self.assertNotIn("secret-token", str(ctx.exception))
 
 
+class ReportTable(unittest.TestCase):
+    def test_caption_with_line_break_pipe_and_brackets_stays_in_its_cell(self):
+        link = pipeline._md_link("Day 3 | CGM test\n[part 2]", "https://www.instagram.com/reel/A(1)/")
+        self.assertEqual(link, "[Day 3 \\| CGM test \\[part 2\\]](https://www.instagram.com/reel/A%281%29/)")
+        self.assertNotIn("\n", link)
+
+
 if __name__ == "__main__":
     unittest.main()
