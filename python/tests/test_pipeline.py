@@ -149,6 +149,12 @@ class CreatorsAndApify(unittest.TestCase):
             names = [c["username"] for c in pipeline.load_creators(f)]
         self.assertEqual(names, ["coach.one", "coach.three"])
 
+    def test_creators_sheet_saved_from_excel_on_windows(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "creators.csv"
+            f.write_bytes("username,platform,niche,active\nnutri.josé,instagram,café science,TRUE\n".encode("cp1252"))
+            self.assertEqual([c["username"] for c in pipeline.load_creators(f)], ["nutri.josé"])
+
     def test_apify_token_goes_in_a_header_and_errors_are_readable(self):
         import urllib.error
         from unittest import mock

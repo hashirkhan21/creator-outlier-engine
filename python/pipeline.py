@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import os
 import re
@@ -50,8 +51,11 @@ def load_settings(path: Path) -> dict:
 def load_creators(path: Path) -> list[dict]:
     """Active creators from the creators sheet. "@name" and "name" are the same creator,
     and active accepts TRUE, yes, y or 1 in any case (an empty cell counts as active)."""
-    with open(path, newline="", encoding="utf-8-sig") as f:  # -sig: Excel adds a BOM
-        rows = [r for r in csv.DictReader(f)]
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")  # -sig: Excel adds a BOM
+    except UnicodeDecodeError:
+        text = Path(path).read_text(encoding="cp1252")  # re-saved from Excel on Windows
+    rows = list(csv.DictReader(io.StringIO(text, newline="")))
     out = []
     for r in rows:
         name = (r.get("username") or "").strip().lstrip("@").strip()
