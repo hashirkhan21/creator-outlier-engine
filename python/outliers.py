@@ -74,8 +74,13 @@ class CreatorResult:
 def parse_time(value) -> datetime | None:
     if value in (None, ""):
         return None
-    if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value, tz=timezone.utc)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if value > 1e11:  # epoch milliseconds, as some scrapers send them
+            value = value / 1000
+        try:
+            return datetime.fromtimestamp(value, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
     text = str(value).strip().replace("Z", "+00:00")
     try:
         dt = datetime.fromisoformat(text)
@@ -84,16 +89,23 @@ def parse_time(value) -> datetime | None:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+def _count(value) -> int:
+    """A like or comment count. Hidden counts come back as -1 and some exports send
+    "1,234" as text; both become a usable number (0 when unknown)."""
+    try:
+        n = int(str(value).replace(",", "")) if value not in (None, "") else 0
+    except ValueError:
+        return 0
+    return max(n, 0)
+
+
 def video_from_apify(row: dict, platform: str = "instagram") -> Video | None:
     """Map one Apify dataset row to a Video. Returns None for rows that can't be scored."""
     views = row.get("videoPlayCount") or row.get("videoViewCount") or row.get("playCount") or 0
     posted = parse_time(row.get("timestamp"))
     creator = row.get("ownerUsername") or ""
     url = row.get("url") or ""
-    try:
-        views = int(views)
-    except (TypeError, ValueError):
-        views = 0
+    views = _count(views)
     if not (creator and url and posted) or views <= 0:
         return None
     return Video(
@@ -104,8 +116,8 @@ def video_from_apify(row: dict, platform: str = "instagram") -> Video | None:
         caption=(row.get("caption") or "").strip(),
         posted=posted,
         views=views,
-        likes=int(row.get("likesCount") or 0),
-        comments=int(row.get("commentsCount") or 0),
+        likes=_count(row.get("likesCount")),
+        comments=_count(row.get("commentsCount")),
         transcript=(row.get("transcript") or "").strip(),
     )
 

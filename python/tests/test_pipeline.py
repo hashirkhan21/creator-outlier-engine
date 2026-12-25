@@ -119,5 +119,25 @@ class EndToEnd(unittest.TestCase):
         self.assertNotIn("paused.creator.sample", names)
 
 
+class ScraperQuirks(unittest.TestCase):
+    ROW = {"ownerUsername": "coach", "url": "https://www.instagram.com/reel/ABC/", "timestamp": "2026-12-01T10:00:00Z",
+           "videoPlayCount": 1000, "likesCount": 50, "commentsCount": 5}
+
+    def test_hidden_like_count_is_not_negative(self):
+        v = outliers.video_from_apify({**self.ROW, "likesCount": -1})
+        self.assertEqual(v.likes, 0)
+        self.assertGreaterEqual(v.engagement_rate, 0)
+
+    def test_counts_sent_as_text_with_commas(self):
+        v = outliers.video_from_apify({**self.ROW, "videoPlayCount": "12,500", "commentsCount": "1,020"})
+        self.assertEqual((v.views, v.comments), (12500, 1020))
+
+    def test_epoch_milliseconds_and_bad_timestamps(self):
+        ms = int(datetime(2026, 12, 1, 10, tzinfo=timezone.utc).timestamp() * 1000)
+        self.assertEqual(outliers.parse_time(ms), datetime(2026, 12, 1, 10, tzinfo=timezone.utc))
+        self.assertIsNone(outliers.parse_time(10**20))
+        self.assertIsNone(outliers.parse_time(True))
+
+
 if __name__ == "__main__":
     unittest.main()

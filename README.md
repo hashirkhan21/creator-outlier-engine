@@ -10,7 +10,7 @@ A demo of a content system for a health coach who posts short-form video every d
 4. **Keep health claims honest.** Before writing, the system searches PubMed. The AI may only cite studies that search returned, and every claim must name its PubMed ID. A claim pointing anywhere else sends the script to **Needs review** instead of Ready to film.
 
 > Built as a demo for this use case. It is not a client deliverable and has no production usage behind it.
-> **What has been run:** the Python version, end to end, on fictional sample data (3 made-up creators, 49 scraped rows), with saved example AI replies. 15 tests pass.
+> **What has been run:** the Python version, end to end, on fictional sample data (3 made-up creators, 49 scraped rows), with saved example AI replies. 18 tests pass.
 > **What has not been run:** live Apify, live PubMed, a live Claude API call, a real Airtable base, and the Make.com blueprints (hand-written, not import-tested).
 
 ## How it fits together
@@ -64,7 +64,7 @@ cd python
 python pipeline.py scan --offline ../samples/apify --today 2026-12-25 --out ../samples
 python pipeline.py script --ideas ../samples/ideas.json --approve ../samples/approved.txt \
   --research ../samples/pubmed/research.json --mock-ai ../samples/mock-ai --out ../samples
-python -m unittest discover -s tests     # 15 tests
+python -m unittest discover -s tests     # 18 tests
 ```
 
 Results are in [`samples/sample-run.md`](samples/sample-run.md). In short: 3 outliers found (5.1x, 5.0x, 3.3x), one too-new video and one broken row correctly left out, 2 ideas approved, 1 script passed the source check, and 1 was sent to Needs review because a planted claim ("improves sleep quality by 40 percent") cited a study the search never returned.
