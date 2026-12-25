@@ -10,7 +10,7 @@ A demo of a content system for a health coach who posts short-form video every d
 4. **Keep health claims honest.** Before writing, the system searches PubMed. The AI may only cite studies that search returned, and every claim must name its PubMed ID. A claim pointing anywhere else sends the script to **Needs review** instead of Ready to film.
 
 > Built as a demo for this use case. It is not a client deliverable and has no production usage behind it.
-> **What has been run:** the Python version, end to end, on fictional sample data (3 made-up creators, 49 scraped rows), with saved example AI replies. 18 tests pass.
+> **What has been run:** the Python version, end to end, on fictional sample data (3 made-up creators, 49 scraped rows), with saved example AI replies. 20 tests pass.
 > **What has not been run:** live Apify, live PubMed, a live Claude API call, a real Airtable base, and the Make.com blueprints (hand-written, not import-tested).
 
 ## How it fits together
@@ -64,7 +64,7 @@ cd python
 python pipeline.py scan --offline ../samples/apify --today 2026-12-25 --out ../samples
 python pipeline.py script --ideas ../samples/ideas.json --approve ../samples/approved.txt \
   --research ../samples/pubmed/research.json --mock-ai ../samples/mock-ai --out ../samples
-python -m unittest discover -s tests     # 18 tests
+python -m unittest discover -s tests     # 20 tests
 ```
 
 Results are in [`samples/sample-run.md`](samples/sample-run.md). In short: 3 outliers found (5.1x, 5.0x, 3.3x), one too-new video and one broken row correctly left out, 2 ideas approved, 1 script passed the source check, and 1 was sent to Needs review because a planted claim ("improves sleep quality by 40 percent") cited a study the search never returned.
@@ -80,7 +80,7 @@ You own every account: Make.com, Airtable, Apify, and a Claude API key.
 3. In Make: **Create a new scenario > ... > Import Blueprint** for each file in `make/`. Connect Airtable and Apify, put your Claude API key in the HTTP module's header, and pick your base and tables.
 4. Run scenario 1 once, check the board, then schedule it daily. Turn scenario 2 on.
 
-Python, live: `APIFY_TOKEN=... python pipeline.py scan`, and `ANTHROPIC_API_KEY=... python pipeline.py script --ideas ... --approve ...` (leave out `--research` and `--mock-ai`). Needs `pip install anthropic` for the script step only.
+Python, live (keys listed in `.env.example`; load them with `set -a; source .env; set +a`): `APIFY_TOKEN=... python pipeline.py scan`, and `ANTHROPIC_API_KEY=... python pipeline.py script --ideas ... --approve ...` (leave out `--research` and `--mock-ai`). Needs `pip install anthropic` for the script step only.
 
 The AI step uses `claude-opus-5-6` with structured JSON output and the API's default refusal fallback, so a declined request is retried on a fallback model instead of failing.
 

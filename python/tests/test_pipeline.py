@@ -139,5 +139,34 @@ class ScraperQuirks(unittest.TestCase):
         self.assertIsNone(outliers.parse_time(True))
 
 
+class CreatorsAndApify(unittest.TestCase):
+    def test_creators_sheet_accepts_at_names_and_yes(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "creators.csv"
+            f.write_text("\ufeffusername,platform,niche,active\n@coach.one,instagram,x,yes\n"
+                         "coach.two,instagram,x,FALSE\ncoach.three,instagram,x,\n,instagram,x,TRUE\n",
+                         encoding="utf-8")
+            names = [c["username"] for c in pipeline.load_creators(f)]
+        self.assertEqual(names, ["coach.one", "coach.three"])
+
+    def test_apify_token_goes_in_a_header_and_errors_are_readable(self):
+        import urllib.error
+        from unittest import mock
+
+        seen = {}
+
+        def fake_urlopen(req, timeout):
+            seen["url"], seen["auth"] = req.full_url, req.get_header("Authorization")
+            raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, None)
+
+        with mock.patch.object(pipeline.urllib.request, "urlopen", fake_urlopen):
+            with self.assertRaises(pipeline.ApifyError) as ctx:
+                pipeline.fetch_apify(["coach"], 5, "secret-token")
+        self.assertNotIn("secret-token", seen["url"])
+        self.assertEqual(seen["auth"], "Bearer secret-token")
+        self.assertIn("check APIFY_TOKEN", str(ctx.exception))
+        self.assertNotIn("secret-token", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

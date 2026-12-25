@@ -21,6 +21,7 @@ import csv
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,19 +47,44 @@ def load_settings(path: Path) -> dict:
 
 
 def load_creators(path: Path) -> list[dict]:
-    with open(path, newline="", encoding="utf-8") as f:
+    """Active creators from the creators sheet. "@name" and "name" are the same creator,
+    and active accepts TRUE, yes, y or 1 in any case (an empty cell counts as active)."""
+    with open(path, newline="", encoding="utf-8-sig") as f:  # -sig: Excel adds a BOM
         rows = [r for r in csv.DictReader(f)]
-    return [r for r in rows if str(r.get("active", "TRUE")).strip().upper() == "TRUE"]
+    out = []
+    for r in rows:
+        name = (r.get("username") or "").strip().lstrip("@").strip()
+        active = str(r.get("active") or "TRUE").strip().lower()
+        if name and active in ("true", "yes", "y", "1"):
+            out.append({**r, "username": name})
+    return out
 
 
 # ---------- step 1: pull videos ----------
 def fetch_apify(usernames: list[str], per_creator: int, token: str) -> list[dict]:
     """Run Apify's Instagram Reel Scraper and return its dataset rows (not run against a live account yet)."""
-    url = f"https://api.apify.com/v2/acts/{APIFY_ACTOR}/run-sync-get-dataset-items?token={token}"
+    # The token goes in a header, not the URL, so it can't end up in proxy logs or error messages.
+    url = f"https://api.apify.com/v2/acts/{APIFY_ACTOR}/run-sync-get-dataset-items"
     body = json.dumps({"username": usernames, "resultsLimit": per_creator}).encode()
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=300) as r:
-        return json.load(r)
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json",
+                                                         "Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            rows = json.load(r)
+    except urllib.error.HTTPError as e:
+        hint = " (check APIFY_TOKEN)" if e.code in (401, 403) else ""
+        raise ApifyError(f"Apify returned HTTP {e.code}{hint}") from None
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise ApifyError(f"could not reach Apify: {e}") from None
+    except json.JSONDecodeError:
+        raise ApifyError("Apify sent a reply that is not JSON") from None
+    if not isinstance(rows, list):
+        raise ApifyError("Apify's reply was not a list of rows")
+    return rows
+
+
+class ApifyError(RuntimeError):
+    """The scrape failed; the message says why, without the token."""
 
 
 def load_offline(folder: Path) -> list[dict]:
@@ -254,7 +280,11 @@ def main(argv=None) -> int:
             if not token:
                 print("Set APIFY_TOKEN, or use --offline with saved data.", file=sys.stderr)
                 return 2
-            rows = fetch_apify(creators, settings.get("videos_per_creator", 30), token)
+            try:
+                rows = fetch_apify(creators, settings.get("videos_per_creator", 30), token)
+            except ApifyError as e:
+                print(f"Scan stopped: {e}. Nothing was written.", file=sys.stderr)
+                return 1
         results, unusable = scan(rows, now, settings, creators)
         ideas = idea_rows(results)
         (args.out / "outlier-report.md").write_text(
