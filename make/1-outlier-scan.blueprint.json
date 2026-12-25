@@ -1,0 +1,273 @@
+{
+ "name": "1. Outlier scan (daily)",
+ "flow": [
+  {
+   "id": 1,
+   "module": "airtable:ActionSearchRecords",
+   "version": 3,
+   "parameters": {
+    "__IMTCONN__": null
+   },
+   "mapper": {
+    "base": "",
+    "table": "Creators",
+    "formula": "{Active}",
+    "maxRecords": "100"
+   },
+   "metadata": {
+    "designer": {
+     "x": 0,
+     "y": 0
+    },
+    "notes": "Creators table: Username, Platform, Niche, Active. Tick or untick Active to add or pause a creator."
+   }
+  },
+  {
+   "id": 2,
+   "module": "apify:runActor",
+   "version": 1,
+   "parameters": {
+    "__IMTCONN__": null
+   },
+   "mapper": {
+    "actorId": "apify/instagram-reel-scraper",
+    "input": "{\"username\": [\"{{1.Username}}\"], \"resultsLimit\": 30}",
+    "build": "latest",
+    "sync": true
+   },
+   "metadata": {
+    "designer": {
+     "x": 300,
+     "y": 0
+    },
+    "notes": "One run per creator. Field names (videoPlayCount, likesCount, commentsCount, timestamp, shortCode) follow Apify's Instagram Reel Scraper output. TikTok and YouTube Shorts use their own Apify scrapers mapped to the same fields."
+   }
+  },
+  {
+   "id": 3,
+   "module": "apify:fetchDatasetItems",
+   "version": 1,
+   "parameters": {
+    "__IMTCONN__": null
+   },
+   "mapper": {
+    "datasetId": "{{2.defaultDatasetId}}",
+    "type": "clean",
+    "limit": "100"
+   },
+   "metadata": {
+    "designer": {
+     "x": 600,
+     "y": 0
+    }
+   }
+  },
+  {
+   "id": 4,
+   "module": "builtin:BasicAggregator",
+   "version": 1,
+   "parameters": {
+    "feeder": 3,
+    "target": "videoPlayCount"
+   },
+   "mapper": {},
+   "metadata": {
+    "designer": {
+     "x": 900,
+     "y": 0
+    },
+    "notes": "Collects this creator's videos so the creator's normal can be worked out."
+   },
+   "filter": {
+    "name": "Settled videos (2 to 30 days old, has views)",
+    "conditions": [
+     [
+      {
+       "a": "{{3.timestamp}}",
+       "o": "date:less",
+       "b": "{{addDays(now; -2)}}"
+      },
+      {
+       "a": "{{3.timestamp}}",
+       "o": "date:greater",
+       "b": "{{addDays(now; -30)}}"
+      },
+      {
+       "a": "{{3.videoPlayCount}}",
+       "o": "number:greater",
+       "b": "0"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": 5,
+   "module": "util:SetVariables",
+   "version": 1,
+   "parameters": {},
+   "mapper": {
+    "variables": [
+     {
+      "name": "normal",
+      "value": "{{median(map(4.array; \"videoPlayCount\"))}}"
+     },
+     {
+      "name": "videos",
+      "value": "{{length(4.array)}}"
+     }
+    ],
+    "scope": "roundtrip"
+   },
+   "metadata": {
+    "designer": {
+     "x": 1200,
+     "y": 0
+    },
+    "notes": "Creator's normal = median views of their settled videos. Check median() is in your Make function list; average() works too but lets one viral video raise the bar."
+   }
+  },
+  {
+   "id": 6,
+   "module": "builtin:BasicFeeder",
+   "version": 1,
+   "parameters": {},
+   "mapper": {
+    "array": "{{4.array}}"
+   },
+   "metadata": {
+    "designer": {
+     "x": 1500,
+     "y": 0
+    }
+   },
+   "filter": {
+    "name": "Enough videos to judge (6+)",
+    "conditions": [
+     [
+      {
+       "a": "{{5.videos}}",
+       "o": "number:greaterorequal",
+       "b": "6"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": 7,
+   "module": "util:SetVariables",
+   "version": 1,
+   "parameters": {},
+   "mapper": {
+    "variables": [
+     {
+      "name": "score",
+      "value": "{{round(6.videoPlayCount / 5.normal * 10) / 10}}"
+     },
+     {
+      "name": "engagement",
+      "value": "{{round((6.likesCount + 6.commentsCount) / 6.videoPlayCount * 1000) / 10}}"
+     }
+    ],
+    "scope": "roundtrip"
+   },
+   "metadata": {
+    "designer": {
+     "x": 1800,
+     "y": 0
+    }
+   }
+  },
+  {
+   "id": 8,
+   "module": "airtable:ActionSearchRecords",
+   "version": 3,
+   "parameters": {
+    "__IMTCONN__": null
+   },
+   "mapper": {
+    "base": "",
+    "table": "Ideas",
+    "formula": "{Video URL} = '{{6.url}}'",
+    "maxRecords": "1"
+   },
+   "metadata": {
+    "designer": {
+     "x": 2100,
+     "y": 0
+    },
+    "notes": "Skips videos already on the board from an earlier day."
+   },
+   "filter": {
+    "name": "Outlier (3x or more)",
+    "conditions": [
+     [
+      {
+       "a": "{{7.score}}",
+       "o": "number:greaterorequal",
+       "b": "3"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": 9,
+   "module": "airtable:ActionCreateRecord",
+   "version": 3,
+   "parameters": {
+    "__IMTCONN__": null
+   },
+   "mapper": {
+    "base": "",
+    "table": "Ideas",
+    "record": {
+     "Idea": "@{{1.Username}}: {{substring(6.caption; 0; 60)}}",
+     "Stage": "Idea",
+     "Creator": "{{1.Username}}",
+     "Platform": "{{1.Platform}}",
+     "Video URL": "{{6.url}}",
+     "Posted": "{{6.timestamp}}",
+     "Views": "{{6.videoPlayCount}}",
+     "Creator normal (median)": "{{5.normal}}",
+     "Outlier score": "{{7.score}}",
+     "Engagement rate": "{{7.engagement}}",
+     "Caption": "{{6.caption}}",
+     "Transcript": "{{6.transcript}}",
+     "Found on": "{{now}}"
+    }
+   },
+   "metadata": {
+    "designer": {
+     "x": 2400,
+     "y": 0
+    },
+    "notes": "New row lands in the Idea stage. Approve / Reject / Save from the board view."
+   },
+   "filter": {
+    "name": "Not on the board yet",
+    "conditions": [
+     [
+      {
+       "a": "{{8.id}}",
+       "o": "notexist"
+      }
+     ]
+    ]
+   }
+  }
+ ],
+ "metadata": {
+  "instant": false,
+  "scenario": {
+   "roundtrips": 1,
+   "maxErrors": 3,
+   "autoCommit": true
+  },
+  "designer": {
+   "orphans": []
+  }
+ },
+ "_demo_note": "Hand-written for a demo, not import-tested: no Make account was used. After import, open each module to confirm mappings. Schedule: once a day."
+}

@@ -1,0 +1,123 @@
+import json
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE.parent))
+
+import outliers  # noqa: E402
+import pipeline  # noqa: E402
+import research  # noqa: E402
+import writer  # noqa: E402
+
+NOW = datetime(2026, 12, 25, tzinfo=timezone.utc)
+
+
+def vid(code, views, days, creator="a"):
+    return outliers.Video(creator, "instagram", f"https://x/{code}", code, "cap", NOW - timedelta(days=days), views, 10, 1)
+
+
+class Scoring(unittest.TestCase):
+    def test_outlier_against_median_of_others(self):
+        vids = [vid(f"v{i}", 10000, 3 + i) for i in range(6)] + [vid("big", 40000, 5)]
+        res = outliers.score_creator(vids, NOW)
+        self.assertEqual([s.video.short_code for s in res.outliers], ["big"])
+        self.assertAlmostEqual(res.outliers[0].score, 4.0)
+
+    def test_one_viral_video_does_not_hide_the_next(self):
+        vids = [vid(f"v{i}", 10000, 3 + i) for i in range(6)] + [vid("huge", 1_000_000, 5), vid("big", 35000, 6)]
+        codes = {s.video.short_code for s in outliers.score_creator(vids, NOW).outliers}
+        self.assertEqual(codes, {"huge", "big"})
+
+    def test_too_new_and_too_old_are_left_out(self):
+        vids = [vid(f"v{i}", 10000, 3 + i) for i in range(6)] + [vid("new", 90000, 1), vid("old", 90000, 45)]
+        res = outliers.score_creator(vids, NOW)
+        self.assertEqual(res.outliers, [])
+        self.assertEqual(res.too_new, 1)
+
+    def test_not_enough_videos_is_reported_not_guessed(self):
+        res = outliers.score_creator([vid(f"v{i}", 10000, 3 + i) for i in range(3)], NOW)
+        self.assertIn("not enough videos", res.skipped_reason)
+        self.assertEqual(res.scored, [])
+
+    def test_duplicate_rows_count_once_with_newest_views(self):
+        vids = [vid(f"v{i}", 10000, 3 + i) for i in range(6)] + [vid("dup", 30000, 4), vid("dup", 31000, 4)]
+        res = outliers.score_creator(vids, NOW)
+        self.assertEqual(len(res.scored), 7)
+        self.assertEqual(res.outliers[0].video.views, 31000)
+
+    def test_apify_row_mapping_skips_unusable_rows(self):
+        ok = {"url": "u", "ownerUsername": "a", "timestamp": "2026-12-20T10:00:00.000Z", "videoPlayCount": 5}
+        self.assertIsNotNone(outliers.video_from_apify(ok))
+        self.assertIsNone(outliers.video_from_apify({**ok, "videoPlayCount": None}))
+        self.assertIsNone(outliers.video_from_apify({**ok, "timestamp": "not a date"}))
+        self.assertEqual(outliers.video_from_apify({**ok, "videoPlayCount": None, "videoViewCount": 7}).views, 7)
+
+    def test_threshold_from_settings(self):
+        vids = [vid(f"v{i}", 10000, 3 + i) for i in range(6)] + [vid("b", 25000, 5)]
+        self.assertEqual(outliers.score_creator(vids, NOW).outliers, [])
+        self.assertEqual(len(outliers.score_creator(vids, NOW, {"outlier_threshold": 2}).outliers), 1)
+
+
+class Citations(unittest.TestCase):
+    studies = [{"pmid": "123"}, {"pmid": "456"}]
+
+    def test_pass_when_all_claims_cite_returned_studies(self):
+        self.assertEqual(research.check_citations({"claims": [{"claim": "x", "pmid": "123"}]}, self.studies), [])
+
+    def test_flags_unknown_or_missing_source(self):
+        p = research.check_citations({"claims": [{"claim": "x", "pmid": "999"}, {"claim": "y", "pmid": ""}]}, self.studies)
+        self.assertEqual(len(p), 2)
+
+    def test_flags_empty_claims_list(self):
+        self.assertEqual(len(research.check_citations({"claims": []}, self.studies)), 1)
+
+    def test_shape_check(self):
+        good = {"verbal_hooks": ["a", "b", "c"], "script": "s", "caption": "c", "cta": "x"}
+        self.assertEqual(writer.check_shape(good), [])
+        self.assertTrue(writer.check_shape({**good, "verbal_hooks": ["a"]}))
+        self.assertTrue(writer.check_shape({**good, "verbal_hooks": ["a", "b", "word " * 16]}))
+
+    def test_prompt_lists_only_given_studies(self):
+        item = {"creator": "a", "platform": "instagram", "views": 1000, "score": 4.0, "caption": "c", "transcript": ""}
+        p = writer.build_prompt("voice", item, [{"pmid": "123", "title": "T", "journal": "J", "year": "2024"}])
+        self.assertIn("PMID 123", p)
+        self.assertIn("<voice_profile>", p)
+
+    def test_schema_is_strict(self):
+        self.assertFalse(writer.SCRIPT_SCHEMA["additionalProperties"])
+        self.assertIn("claims", writer.SCRIPT_SCHEMA["required"])
+
+
+class EndToEnd(unittest.TestCase):
+    def test_sample_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            rc = pipeline.main(["scan", "--offline", str(ROOT / "samples/apify"), "--today", "2026-12-25",
+                                "--creators", str(ROOT / "config/creators.csv"), "--out", d])
+            self.assertEqual(rc, 0)
+            ideas = json.loads((out / "ideas.json").read_text())
+            self.assertEqual([i["short_code"] for i in ideas], ["GCSX0", "LLSX0", "MMSX0"])
+            report = (out / "outlier-report.md").read_text()
+            self.assertIn("1 too new to score yet", report)
+            self.assertIn("1 scraped rows had no views", report)
+            rc = pipeline.main(["script", "--ideas", str(out / "ideas.json"), "--approve", str(ROOT / "samples/approved.txt"),
+                                "--research", str(ROOT / "samples/pubmed/research.json"),
+                                "--mock-ai", str(ROOT / "samples/mock-ai"), "--out", d])
+            self.assertEqual(rc, 0)
+            board = (out / "board-after-scripts.csv").read_text()
+            self.assertIn("Scripted", board)
+            self.assertIn("Needs review", board)
+            self.assertIn("SAMPLE-999", board)
+
+    def test_paused_creator_is_not_scanned(self):
+        names = [c["username"] for c in pipeline.load_creators(ROOT / "config/creators.csv")]
+        self.assertNotIn("paused.creator.sample", names)
+
+
+if __name__ == "__main__":
+    unittest.main()

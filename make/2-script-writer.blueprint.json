@@ -1,0 +1,271 @@
+{
+ "name": "2. Script writer (when an idea is approved)",
+ "flow": [
+  {
+   "id": 1,
+   "module": "airtable:TriggerWatchRecords",
+   "version": 3,
+   "parameters": {
+    "__IMTCONN__": null
+   },
+   "mapper": {
+    "base": "",
+    "table": "Ideas",
+    "formula": "AND({Stage} = 'Approved', {Script} = '')",
+    "triggerField": "Last modified",
+    "maxRecords": "5"
+   },
+   "metadata": {
+    "designer": {
+     "x": 0,
+     "y": 0
+    },
+    "notes": "Fires when the coach moves an idea to Approved on the board."
+   }
+  },
+  {
+   "id": 2,
+   "module": "http:ActionSendData",
+   "version": 3,
+   "parameters": {},
+   "mapper": {
+    "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+    "method": "get",
+    "qs": [
+     {
+      "name": "db",
+      "value": "pubmed"
+     },
+     {
+      "name": "term",
+      "value": "{{1.`Research query`}}"
+     },
+     {
+      "name": "retmax",
+      "value": "5"
+     },
+     {
+      "name": "retmode",
+      "value": "json"
+     },
+     {
+      "name": "sort",
+      "value": "relevance"
+     }
+    ],
+    "parseResponse": true
+   },
+   "metadata": {
+    "designer": {
+     "x": 300,
+     "y": 0
+    },
+    "notes": "PubMed search. 'Research query' is a short search the coach (or a first AI step) fills in, e.g. 'postprandial walking glucose'."
+   }
+  },
+  {
+   "id": 3,
+   "module": "http:ActionSendData",
+   "version": 3,
+   "parameters": {},
+   "mapper": {
+    "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi",
+    "method": "get",
+    "qs": [
+     {
+      "name": "db",
+      "value": "pubmed"
+     },
+     {
+      "name": "id",
+      "value": "{{join(2.data.esearchresult.idlist; \",\")}}"
+     },
+     {
+      "name": "retmode",
+      "value": "json"
+     }
+    ],
+    "parseResponse": true
+   },
+   "metadata": {
+    "designer": {
+     "x": 600,
+     "y": 0
+    }
+   }
+  },
+  {
+   "id": 4,
+   "module": "util:SetVariables",
+   "version": 1,
+   "parameters": {},
+   "mapper": {
+    "variables": [
+     {
+      "name": "studies",
+      "value": "{{join(map(3.data.result; \"title\"); \"\\n\")}}"
+     },
+     {
+      "name": "pmids",
+      "value": "{{join(2.data.esearchresult.idlist; \",\")}}"
+     },
+     {
+      "name": "voice",
+      "value": "(paste the voice profile here, or read it from a Settings table)"
+     }
+    ],
+    "scope": "roundtrip"
+   },
+   "metadata": {
+    "designer": {
+     "x": 900,
+     "y": 0
+    },
+    "notes": "Builds the study list the AI may cite: 'PMID <id>: <title>' per line. Check this mapping after import; Make's map() over the esummary result needs the uids list."
+   }
+  },
+  {
+   "id": 5,
+   "module": "json:TransformToJSON",
+   "version": 1,
+   "parameters": {},
+   "mapper": {
+    "object": "<voice_profile>\n{{4.voice}}\n</voice_profile>\n\n<outlier>\nCreator: @{{1.Creator}} ({{1.Platform}})\nViews: {{1.Views}}, about {{1.`Outlier score`}}x this creator's normal\nCaption: {{1.Caption}}\nTranscript: {{1.Transcript}}\n</outlier>\n\n<studies>\n{{4.studies}}\n</studies>\n\nWrite the script for the coach to film."
+   },
+   "metadata": {
+    "designer": {
+     "x": 1200,
+     "y": 0
+    },
+    "notes": "Turns the prompt text into a safely escaped JSON string (quotes included), so captions with quotes or line breaks can't break the request body."
+   }
+  },
+  {
+   "id": 6,
+   "module": "http:ActionSendData",
+   "version": 3,
+   "parameters": {},
+   "mapper": {
+    "url": "https://api.anthropic.com/v1/messages",
+    "method": "post",
+    "headers": [
+     {
+      "name": "x-api-key",
+      "value": "{{your Claude API key, stored in a Make connection or variable}}"
+     },
+     {
+      "name": "anthropic-version",
+      "value": "2023-06-01"
+     },
+     {
+      "name": "anthropic-beta",
+      "value": "server-side-fallback-2026-07-01"
+     },
+     {
+      "name": "content-type",
+      "value": "application/json"
+     }
+    ],
+    "bodyType": "raw",
+    "contentType": "application/json",
+    "data": "{\n \"model\": \"claude-opus-5-6\",\n \"max_tokens\": 16000,\n \"system\": \"You write short-form video scripts (30-60 seconds spoken) for one health coach.\\nWrite in the coach's voice as described in the voice profile. Do not copy the original creator's\\nwording: take the idea and why it worked, and make it the coach's own.\\nHealth claims: every factual health claim in the script must be listed in \\\"claims\\\" with the PubMed ID\\nof one of the studies provided. Use only those studies. If no provided study supports a claim, leave\\nthe claim out of the script. Never invent a study, statistic or PubMed ID.\\nGive exactly 3 verbal hooks, each under 15 words.\",\n \"output_config\": {\n  \"effort\": \"medium\",\n  \"format\": {\n   \"type\": \"json_schema\",\n   \"schema\": {\n    \"type\": \"object\",\n    \"properties\": {\n     \"angle\": {\n      \"type\": \"string\",\n      \"description\": \"One line: the coach's own take on why this idea works\"\n     },\n     \"verbal_hooks\": {\n      \"type\": \"array\",\n      \"items\": {\n       \"type\": \"string\"\n      }\n     },\n     \"visual_hook\": {\n      \"type\": \"object\",\n      \"properties\": {\n       \"opening_shot\": {\n        \"type\": \"string\"\n       },\n       \"props\": {\n        \"type\": \"string\"\n       },\n       \"camera_angle\": {\n        \"type\": \"string\"\n       },\n       \"movement\": {\n        \"type\": \"string\"\n       }\n      },\n      \"required\": [\n       \"opening_shot\",\n       \"props\",\n       \"camera_angle\",\n       \"movement\"\n      ],\n      \"additionalProperties\": false\n     },\n     \"script\": {\n      \"type\": \"string\"\n     },\n     \"caption\": {\n      \"type\": \"string\"\n     },\n     \"cta\": {\n      \"type\": \"string\"\n     },\n     \"claims\": {\n      \"type\": \"array\",\n      \"items\": {\n       \"type\": \"object\",\n       \"properties\": {\n        \"claim\": {\n         \"type\": \"string\"\n        },\n        \"pmid\": {\n         \"type\": \"string\"\n        }\n       },\n       \"required\": [\n        \"claim\",\n        \"pmid\"\n       ],\n       \"additionalProperties\": false\n      }\n     }\n    },\n    \"required\": [\n     \"angle\",\n     \"verbal_hooks\",\n     \"visual_hook\",\n     \"script\",\n     \"caption\",\n     \"cta\",\n     \"claims\"\n    ],\n    \"additionalProperties\": false\n   }\n  }\n },\n \"fallbacks\": \"default\",\n \"messages\": [\n  {\n   \"role\": \"user\",\n   \"content\": {{5.json}}\n  }\n ]\n}",
+    "parseResponse": true
+   },
+   "metadata": {
+    "designer": {
+     "x": 1500,
+     "y": 0
+    },
+    "notes": "Claude writes hooks, visual hook, script, caption, CTA and the claims list as JSON. The system prompt only allows the PubMed studies listed."
+   }
+  },
+  {
+   "id": 7,
+   "module": "json:ParseJSON",
+   "version": 1,
+   "parameters": {},
+   "mapper": {
+    "json": "{{last(6.data.content).text}}"
+   },
+   "metadata": {
+    "designer": {
+     "x": 1800,
+     "y": 0
+    }
+   },
+   "filter": {
+    "name": "Finished normally",
+    "conditions": [
+     [
+      {
+       "a": "{{6.data.stop_reason}}",
+       "o": "text:equal",
+       "b": "end_turn"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": 8,
+   "module": "util:SetVariable2",
+   "version": 1,
+   "parameters": {},
+   "mapper": {
+    "name": "bad_sources",
+    "value": "{{length(remove(map(7.claims; \"pmid\"); split(4.pmids; \",\")))}}",
+    "scope": "roundtrip"
+   },
+   "metadata": {
+    "designer": {
+     "x": 2100,
+     "y": 0
+    },
+    "notes": "Counts claims whose PubMed ID was not in the search results. Any count above 0 sends the script to Needs review."
+   }
+  },
+  {
+   "id": 9,
+   "module": "airtable:ActionUpdateRecords",
+   "version": 3,
+   "parameters": {
+    "__IMTCONN__": null
+   },
+   "mapper": {
+    "base": "",
+    "table": "Ideas",
+    "id": "{{1.id}}",
+    "record": {
+     "Stage": "{{if(8.bad_sources > 0; \"Needs review\"; \"Scripted\")}}",
+     "Hook 1": "{{get(7.verbal_hooks; 1)}}",
+     "Hook 2": "{{get(7.verbal_hooks; 2)}}",
+     "Hook 3": "{{get(7.verbal_hooks; 3)}}",
+     "Visual hook": "{{7.visual_hook.opening_shot}} Props: {{7.visual_hook.props}}. Camera: {{7.visual_hook.camera_angle}}. Movement: {{7.visual_hook.movement}}.",
+     "Script": "{{7.script}}",
+     "Post caption": "{{7.caption}}",
+     "CTA": "{{7.cta}}",
+     "Sources": "{{join(map(7.claims; \"pmid\"); \", \")}}",
+     "Script check": "{{if(8.bad_sources > 0; \"A claim cites a study the search did not return\"; \"OK\")}}"
+    }
+   },
+   "metadata": {
+    "designer": {
+     "x": 2400,
+     "y": 0
+    }
+   }
+  }
+ ],
+ "metadata": {
+  "instant": false,
+  "scenario": {
+   "roundtrips": 1,
+   "maxErrors": 3,
+   "autoCommit": true
+  },
+  "designer": {
+   "orphans": []
+  }
+ },
+ "_demo_note": "Hand-written for a demo, not import-tested: no Make account was used. The Python version (python/writer.py, research.py) is the tested reference for this logic."
+}

@@ -1,0 +1,13 @@
+{
+  "_note": "PLACEHOLDER results for the offline demo. These are not real PubMed records: the IDs start with SAMPLE so they can't be mistaken for real ones. Live mode replaces this file with a real PubMed search.",
+  "GCSX0": [
+    {"pmid": "SAMPLE-101", "title": "[placeholder] Glycemic response to common breakfast foods measured with continuous glucose monitors", "journal": "placeholder", "year": "0000"},
+    {"pmid": "SAMPLE-102", "title": "[placeholder] Variation between individuals in post-meal glucose response to identical meals", "journal": "placeholder", "year": "0000"}
+  ],
+  "LLSX0": [
+    {"pmid": "SAMPLE-201", "title": "[placeholder] Short walks after meals and post-meal glucose in adults", "journal": "placeholder", "year": "0000"}
+  ],
+  "MMSX0": [
+    {"pmid": "SAMPLE-301", "title": "[placeholder] Food order at meals and post-meal glucose", "journal": "placeholder", "year": "0000"}
+  ]
+}

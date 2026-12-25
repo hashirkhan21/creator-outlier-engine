@@ -1,0 +1,7 @@
+{
+  "outlier_threshold": 3.0,
+  "min_age_days": 2,
+  "max_age_days": 30,
+  "min_baseline_videos": 5,
+  "videos_per_creator": 30
+}

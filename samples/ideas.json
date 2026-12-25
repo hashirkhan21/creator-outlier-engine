@@ -1,0 +1,47 @@
+[
+  {
+    "Idea": "@glucose.coach.sample: 3 'healthy' foods that spiked my glucose more than candy #cg",
+    "Stage": "Idea",
+    "Creator": "glucose.coach.sample",
+    "Platform": "instagram",
+    "Video URL": "https://www.instagram.com/reel/GCSX0/",
+    "Posted": "2026-12-18",
+    "Views": 96500,
+    "Creator normal (median)": 18976,
+    "Outlier score": 5.1,
+    "Engagement rate": "8.3%",
+    "Caption": "3 'healthy' foods that spiked my glucose more than candy #cgm",
+    "Transcript": "I wore a glucose monitor for two weeks and tested foods people call healthy. Number three surprised me the most. Here's what each one did to my graph.",
+    "short_code": "GCSX0"
+  },
+  {
+    "Idea": "@lowcarb.lab.sample: A 10-minute walk after dinner, here's my glucose graph",
+    "Stage": "Idea",
+    "Creator": "lowcarb.lab.sample",
+    "Platform": "instagram",
+    "Video URL": "https://www.instagram.com/reel/LLSX0/",
+    "Posted": "2026-12-20",
+    "Views": 214000,
+    "Creator normal (median)": 43123,
+    "Outlier score": 5.0,
+    "Engagement rate": "8.0%",
+    "Caption": "A 10-minute walk after dinner, here's my glucose graph",
+    "Transcript": "Same dinner two nights in a row. One night I sat on the couch, the next I walked for ten minutes after eating. Look at the difference in the curve.",
+    "short_code": "LLSX0"
+  },
+  {
+    "Idea": "@metabolic.mom.sample: Eat your protein first at breakfast (mom of 3 edition)",
+    "Stage": "Idea",
+    "Creator": "metabolic.mom.sample",
+    "Platform": "instagram",
+    "Video URL": "https://www.instagram.com/reel/MMSX0/",
+    "Posted": "2026-12-15",
+    "Views": 33800,
+    "Creator normal (median)": 10312,
+    "Outlier score": 3.3,
+    "Engagement rate": "9.8%",
+    "Caption": "Eat your protein first at breakfast (mom of 3 edition)",
+    "Transcript": "If mornings are chaos, change one thing: protein first, then the toast. Here's what that looks like on a school day.",
+    "short_code": "MMSX0"
+  }
+]
